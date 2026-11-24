@@ -50,8 +50,10 @@ class InlineVideoPlayback {
     _sources =
         sources ??
         EpisodeSourceCache(
-          loader: (chapter) async =>
-              EpisodeSource.fromResponse(await _content(chapter.itemId)),
+          loader: (chapter, {required bool prefetch}) async =>
+              EpisodeSource.fromResponse(
+                await _content(chapter.itemId, prefetch: prefetch),
+              ),
         );
   }
 
@@ -235,10 +237,18 @@ class InlineVideoPlayback {
   bool _playbackRequested(NativePlayer player) =>
       player.playing || (player.playWhenReady && !player.completed);
 
-  Future<Map<String, dynamic>> _content(String itemId) {
+  Future<Map<String, dynamic>> _content(
+    String itemId, {
+    required bool prefetch,
+  }) {
     final loader = contentLoader;
     if (loader != null) return loader(itemId, _tab);
-    return ApiClient.instance.content(itemId, tab: _tab, mode: 'stream');
+    return ApiClient.instance.content(
+      itemId,
+      tab: _tab,
+      mode: 'stream',
+      purpose: prefetch ? PlaybackPurpose.prefetch : PlaybackPurpose.foreground,
+    );
   }
 
   /// The series directory, cached once per page session. A single-episode

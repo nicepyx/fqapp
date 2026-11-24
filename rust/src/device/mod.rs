@@ -293,6 +293,18 @@ impl DevicePool {
         }))
     }
 
+    pub async fn get_excluding(&self, device_id: &str) -> Result<Device, String> {
+        let picked = {
+            let mut s = self.state.lock().await;
+            s.devices.sort_by(|a, b| a.last_used.cmp(&b.last_used));
+            s.devices
+                .iter()
+                .find(|device| device.device_id != device_id && !device.secret_key.is_empty())
+                .cloned()
+        };
+        picked.ok_or_else(|| format!("no alternate device besides {device_id}"))
+    }
+
     /// Least-recently-used device, refilling the pool when needed.
     pub async fn get(&self) -> Result<Device, String> {
         let refill_err = self.check_and_refill().await;

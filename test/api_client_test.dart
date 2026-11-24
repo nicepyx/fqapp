@@ -7,6 +7,40 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('playback purpose preserves query values and shared requests', () async {
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final requests = <Uri>[];
+    final transport = MockClient((request) async {
+      requests.add(request.url);
+      started.complete();
+      await release.future;
+      return http.Response('{"code":200,"data":{}}', 200);
+    });
+    addTearDown(transport.close);
+    final api = ApiClient(client: transport, baseUrl: 'http://localhost:9000');
+    final prefetch = api.content(
+      'episode',
+      tab: '短剧',
+      mode: 'stream',
+      purpose: PlaybackPurpose.prefetch,
+    );
+    await started.future;
+    final foreground = api.content(
+      'episode',
+      tab: '短剧',
+      mode: 'stream',
+      purpose: PlaybackPurpose.foreground,
+    );
+    release.complete();
+    await Future.wait([prefetch, foreground]);
+    expect(requests, hasLength(1));
+    expect(requests.single.queryParameters, {
+      'mode': 'stream',
+      '_playback_purpose': 'prefetch',
+    });
+  });
+
   test(
     'series detail strict failures preserve legacy best-effort callers',
     () async {

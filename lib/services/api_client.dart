@@ -109,6 +109,17 @@ class HomeTabItem {
   String toString() => 'HomeTabItem($type, $title)';
 }
 
+enum PlaybackPurpose {
+  foreground('foreground'),
+  prefetch('prefetch'),
+  other('other');
+
+  const PlaybackPurpose(this.wire);
+
+  /// The allowlisted value the Rust core reads back from the query.
+  final String wire;
+}
+
 /// API client talking to the local Rust core.
 ///
 /// Uses the same `/api/*` bridge the web UI uses, so responses are already
@@ -291,6 +302,7 @@ class ApiClient {
     Duration? timeout,
     String method = 'GET',
     Uint8List? body,
+    PlaybackPurpose? purpose,
   }) {
     // The transport owns the deadline: cancelling drops the in-flight Rust
     // dispatch (and therefore the upstream request, its retry backoff and any
@@ -308,7 +320,7 @@ class ApiClient {
       send: () async {
         final response = await _transport.send(
           method,
-          Uri.parse(url),
+          _withPlaybackPurpose(url, purpose),
           body: body,
           timeout: effectiveTimeout,
           request: request is BackendRequest ? request : null,
@@ -342,6 +354,19 @@ class ApiClient {
       },
     );
     return future;
+  }
+
+  static const String _playbackPurposeParam = '_playback_purpose';
+
+  /// Appends the local-only playback purpose to [url] for the transport hop.
+  /// The existing query is preserved verbatim; exactly one parameter is added.
+  static Uri _withPlaybackPurpose(String url, PlaybackPurpose? purpose) {
+    final target = Uri.parse(url);
+    if (purpose == null) return target;
+    final query = target.query.isEmpty
+        ? '$_playbackPurposeParam=${purpose.wire}'
+        : '${target.query}&$_playbackPurposeParam=${purpose.wire}';
+    return target.replace(query: query);
   }
 
   static final RegExp _hexSegment = RegExp(r'^[0-9a-fA-F]+$');
@@ -508,9 +533,11 @@ class ApiClient {
     String tab = '小说',
     String? toneId,
     String? mode,
+    PlaybackPurpose? purpose,
   }) async {
     final r = await _get(
       _contentUrl(itemId, tab: tab, toneId: toneId, mode: mode),
+      purpose: purpose,
     );
     return _decodeAsync(r);
   }

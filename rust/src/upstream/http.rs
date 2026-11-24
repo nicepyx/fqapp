@@ -5,6 +5,7 @@
 //! carries the gzip magic), and some endpoints set `Accept-Encoding` by hand.
 //! Redirect policy and business-error handling therefore stay identical too.
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -65,6 +66,8 @@ impl HttpTransport {
         let mut builder = reqwest::Client::builder().tls_backend_preconfigured(tls);
         if no_redirects {
             builder = builder.redirect(reqwest::redirect::Policy::none());
+        } else {
+            builder = builder.redirect(observing_redirect_policy());
         }
         let client = builder
             .build()
@@ -132,12 +135,16 @@ impl HttpTransport {
         timeout: Option<Duration>,
         body_limit: Option<usize>,
     ) -> Result<RawResponse, TransportError> {
+        let trace = super::playback_trace::current();
+        if let Some(trace) = &trace {
+            trace.record_method(method);
+        }
         let m = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|e| TransportError::Network(format!("bad method {method}: {e}")))?;
         let mut builder = self
             .client
             .request(m, url)
-            .timeout(timeout.unwrap_or(self.timeout));
+            .timeout(super::budget::cap_timeout(timeout.unwrap_or(self.timeout)));
         if !headers.is_empty() {
             let mut map = reqwest::header::HeaderMap::new();
             for (k, v) in headers {
@@ -159,6 +166,13 @@ impl HttpTransport {
             .await
             .map_err(|e| TransportError::Network(e.to_string()))?;
         let status = resp.status().as_u16();
+        if let Some(trace) = &trace {
+            trace
+                .exchange
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .http_status = Some(status);
+        }
         let headers: Vec<(String, String)> = resp
             .headers()
             .iter()
@@ -205,12 +219,49 @@ impl HttpTransport {
             }
         }
 
+        if let Some(trace) = &trace {
+            trace
+                .exchange
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .body_len = Some(body.len());
+            log::info!(
+                "v5 trace request={} route={} event=http method={} redirects={} http_status={status} body_len={}",
+                trace.request_id, trace.route, trace.recorded_method(),
+                trace.redirect_hops.load(Ordering::Relaxed), body.len(),
+            );
+        }
         Ok(RawResponse {
             status,
             headers,
             body,
         })
     }
+}
+
+fn observing_redirect_policy() -> reqwest::redirect::Policy {
+    let default = reqwest::redirect::Policy::limited(10);
+    reqwest::redirect::Policy::custom(move |attempt| {
+        let previous_len = attempt.previous().len();
+        if previous_len <= 10 {
+            if let Some(context) = super::playback_trace::current() {
+                // `tower_http::follow_redirect` rewrites any method other than
+                // GET or HEAD to GET for 301/302/303 and keeps it for 307/308.
+                if matches!(attempt.status().as_u16(), 301..=303) {
+                    if let Ok(mut method) = context.redirect_method.lock() {
+                        if !matches!(method.as_str(), "GET" | "HEAD") {
+                            method.clear();
+                            method.push_str("GET");
+                        }
+                    }
+                }
+                // `previous` already holds the initial URL, so the count of
+                // followed hops equals its length on a follow decision.
+                context.redirect_hops.store(previous_len, Ordering::Relaxed);
+            }
+        }
+        default.redirect(attempt)
+    })
 }
 
 /// reqwest is built with `rustls-no-provider` so exactly one TLS backend is

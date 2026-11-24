@@ -139,6 +139,10 @@ impl Upstream {
 pub fn map_client_error(err: ClientError) -> ApiError {
     match err {
         ClientError::DeviceFailed(m) => ApiError::Internal(format!("device failed: {m}")),
+        ClientError::Transient { message, .. } => ApiError::Internal(message),
+        ClientError::EmptyPlaybackBody => {
+            ApiError::Internal("empty playback response body".to_string())
+        }
         ClientError::Http(m) => ApiError::Internal(m),
         ClientError::Other(m) => ApiError::Internal(m),
     }

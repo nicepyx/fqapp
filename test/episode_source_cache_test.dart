@@ -7,12 +7,37 @@ import 'package:fqapp/services/episode_source_cache.dart';
 
 void main() {
   test(
+    'portrait variants use the backend quality tier for download limits',
+    () {
+      final source = EpisodeSource.fromResponse({
+        'video_url': 'https://example.invalid/720.mp4',
+        'variants': [
+          {
+            'name': '720P',
+            'url': 'https://example.invalid/720.mp4',
+            'height': 1280,
+            'quality_height': 720,
+          },
+          {
+            'name': '360P',
+            'url': 'https://example.invalid/360.mp4',
+            'height': 640,
+          },
+        ],
+      });
+      expect(source.variants.map((variant) => variant.height), [720, 640]);
+    },
+  );
+
+  test(
     'selection joins a pending prefetch and then reuses its metadata',
     () async {
       final result = Completer<EpisodeSource>();
       var requests = 0;
+      final purposes = <bool>[];
       final cache = EpisodeSourceCache(
-        loader: (_) {
+        loader: (_, {required bool prefetch}) {
+          purposes.add(prefetch);
           requests++;
           return result.future;
         },
@@ -31,6 +56,7 @@ void main() {
       expect(ready.origin, EpisodeSourceOrigin.prefetchHit);
       expect(identical(await selected.future, await ready.future), true);
       expect(requests, 1);
+      expect(purposes, [true]);
     },
   );
 
@@ -42,7 +68,7 @@ void main() {
       final gate = Completer<EpisodeSource>();
       final cache = EpisodeSourceCache(
         now: () => now,
-        loader: (_) {
+        loader: (_, {required bool prefetch}) {
           requests++;
           return requests == 1 ? gate.future : Future.value(_source('fresh'));
         },
@@ -67,7 +93,7 @@ void main() {
       () async {
         var requests = 0;
         final cache = EpisodeSourceCache(
-          loader: (_) {
+          loader: (_, {required bool prefetch}) {
             if (requests++ == 0) {
               if (synchronous) throw StateError('unavailable');
               return Future.error(StateError('unavailable'));
@@ -93,7 +119,7 @@ void main() {
         final old = Completer<EpisodeSource>();
         var requests = 0;
         final cache = EpisodeSourceCache(
-          loader: (_) {
+          loader: (_, {required bool prefetch}) {
             return requests++ == 0
                 ? old.future
                 : Future.value(_source('fresh'));
@@ -124,7 +150,7 @@ void main() {
     () async {
       var requests = 0;
       final cache = EpisodeSourceCache(
-        loader: (_) async => _source('${++requests}'),
+        loader: (_, {required bool prefetch}) async => _source('${++requests}'),
       );
       addTearDown(cache.dispose);
       await cache.prefetch(_chapter('2'), stillWanted: () => true);
@@ -140,7 +166,7 @@ void main() {
     () async {
       final requests = <String>[];
       final cache = EpisodeSourceCache(
-        loader: (chapter) async {
+        loader: (chapter, {required bool prefetch}) async {
           requests.add(chapter.itemId);
           return _source(chapter.itemId);
         },
@@ -159,7 +185,7 @@ void main() {
       final old = Completer<EpisodeSource>();
       final requests = <String>[];
       final cache = EpisodeSourceCache(
-        loader: (chapter) {
+        loader: (chapter, {required bool prefetch}) {
           requests.add(chapter.itemId);
           return chapter.itemId == '1'
               ? old.future
@@ -188,7 +214,7 @@ void main() {
       final gate = Completer<EpisodeSource>();
       var requests = 0;
       final cache = EpisodeSourceCache(
-        loader: (_) {
+        loader: (_, {required bool prefetch}) {
           requests++;
           return gate.future;
         },
@@ -211,7 +237,7 @@ void main() {
     final gate = Completer<EpisodeSource>();
     final requests = <String>[];
     final cache = EpisodeSourceCache(
-      loader: (chapter) {
+      loader: (chapter, {required bool prefetch}) {
         requests.add(chapter.itemId);
         return chapter.itemId == '2'
             ? gate.future
@@ -239,7 +265,7 @@ void main() {
       final gate = Completer<EpisodeSource>();
       var requests = 0;
       final cache = EpisodeSourceCache(
-        loader: (_) {
+        loader: (_, {required bool prefetch}) {
           requests++;
           return gate.future;
         },

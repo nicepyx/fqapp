@@ -1,9 +1,18 @@
 //! Signed upstream HTTP access, device rotation, DH/CM key exchange.
 
+pub(crate) mod budget;
 pub mod client;
 pub mod cm;
 pub mod dh;
 pub mod http;
+mod playback_identity;
+pub(crate) mod playback_routes;
+pub(crate) mod playback_trace;
+
+#[doc(hidden)]
+pub fn reset_playback_route_state_for_tests() {
+    playback_routes::reset_state_for_tests();
+}
 
 pub use client::{ClientError, PinnedDevice, UpstreamClient, UpstreamRequest};
 pub use http::{HttpTransport, RawResponse, TransportError};
