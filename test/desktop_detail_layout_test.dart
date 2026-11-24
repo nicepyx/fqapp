@@ -104,8 +104,8 @@ void main() {
           );
           expect(find.byKey(const Key('detail_id_copy')), findsOneWidget);
           expect(
-            tester.widget<NavigationRail>(find.byType(NavigationRail)).minWidth,
-            76,
+            tester.getSize(find.byKey(const Key('desktop-navigation'))).width,
+            sample.width >= 1100 ? 184 : 80,
           );
           expect(find.byKey(const Key('desktop-settings')), findsOneWidget);
         }

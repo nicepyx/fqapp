@@ -268,6 +268,9 @@ void main() {
       await _tapSide(tester, 1);
       final anchor = store.entry!['textOffset'] as int;
       await _openAppearance(tester);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('reader-mode-scroll')),
+      );
       await tester.tap(find.byKey(const ValueKey('reader-mode-scroll')));
       await tester.pumpAndSettle();
       expect(find.byType(ReaderPagedView), findsNothing);
@@ -285,6 +288,9 @@ void main() {
       final newAnchor = store.entry!['textOffset'] as int;
       expect(newAnchor, greaterThan(anchor));
       await _openAppearance(tester);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('reader-mode-paged')),
+      );
       await tester.tap(find.byKey(const ValueKey('reader-mode-paged')));
       await tester.pumpAndSettle();
       _expectAnchor(tester, store, newAnchor);

@@ -91,7 +91,7 @@
     "test/reader_ideas_test.dart": 597,
     "test/reader_illustrations_test.dart": 1046,
     "test/reader_page_test.dart": 741,
-    "test/reader_pagination_test.dart": 597,
+    "test/reader_pagination_test.dart": 603,
     "test/reader_paragraph_actions_test.dart": 964,
     "test/search_page_test.dart": 865,
     "test/series_detail_page_test.dart": 865,
